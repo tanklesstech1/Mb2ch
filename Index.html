@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MB2CH phone view</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1420;--panel:#16202e;--line:#2c3a4e;--ink:#e8eef6;--mut:#8a98ab;--sun:#ff8a1f;--gold:#f2c14e;--blue:#5fb4ff;--pink:#ff5d8f;--green:#5be37d;--amber:#ffb020;--red:#ff4d4d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d1420">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;gap:10px;padding:14px 14px 8px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.5px}
+#stat{font-size:13px;color:var(--mut);flex:1}
+button{font:inherit;font-weight:700;background:#21406a;color:#fff;border:1px solid #3e6aa3;border-radius:10px;padding:10px 18px;min-height:44px}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.top{display:flex;justify-content:space-between;padding:0 14px 6px;font-size:14px;font-weight:700}
+#link{color:var(--mut)}#link.ok{color:var(--green)}#link.bad{color:var(--amber)}
+</style>
+<header><h1>MB2CH</h1><span id="stat">Not connected</span><button id="go">Connect</button></header>
+<div class="top"><span id="bv" style="color:var(--blue)">BATT --.- V</span><span id="link">NO LINK</span></div>
+
+<style>
+main{padding:0 12px 18px;display:grid;gap:10px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.box.hot{border-color:var(--pink)}.box.flt{border-color:var(--red)}.box.src{border-color:#3b6ea8}
+.box h3{margin:0;font-size:13px;color:var(--gold);display:flex;justify-content:space-between;font-weight:700}
+.box h3 i{font-style:normal;color:var(--mut);font-weight:500}
+.box b{display:block;font-size:26px;line-height:1.15;margin:4px 0 2px}
+.box small{display:block;font-size:13px;color:var(--mut)}
+.batt{display:grid;place-items:center;text-align:center;padding:16px 10px}
+.sunball{width:96px;height:96px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ffc06a,#ff7a12 55%,#c94a05);box-shadow:0 0 30px #ff7a1288;margin-bottom:8px}
+.batt b{font-size:34px}
+.foot{font-size:14px;color:var(--mut);text-align:center}
+.foot span{color:var(--ink);font-weight:700}
+.note{font-size:12px;color:var(--mut);text-align:center;margin-top:4px}
+</style>
+<main>
+  <div class="box batt"><div class="sunball" id="sun"></div><b id="sv">--.-- V</b><small id="ss">BATTERY</small><small id="ttg"></small></div>
+  <div class="cols">
+    <div id="col1" style="display:grid;gap:10px"></div>
+    <div id="col2" style="display:grid;gap:10px"></div>
+  </div>
+  <div class="foot" id="foot">BATTERY <span>--</span> · LIGHTS <span>--</span></div>
+  <div class="foot" id="temps">Q1 <span>--</span> · Q2 <span>--</span> · FAN <span>--</span></div>
+  <div class="note" id="note">Read-only: this page can't switch anything. Keep the phone within Bluetooth range of the van.</div>
+</main>
+
+<script>
+{
+const SVC='6e7a1c00-4d42-4832-8a00-0000000000a1', CHR='6e7a1c00-4d42-4832-8a00-0000000000a2';
+const $=id=>document.getElementById(id);
+const boxes=[['solar','SOLAR','col1',1],['alt','ALTERNATOR','col1',1],['shore','SHORE','col1',1],['ch1','CH 1','col2',0],['ch2','CH 2','col2',0],['inv','INVERTER','col2',0]];
+for(const [k,t,c,src] of boxes){$(c).insertAdjacentHTML('beforeend',`<div class="box${src?' src':''}" id="b_${k}"><h3>${t}<i id="a_${k}"></i></h3><b id="w_${k}">--</b><small id="s_${k}">&nbsp;</small></div>`)}
+const STATES={0:'OFF',1:'LOW POWER',2:'FAULT',3:'BULK',4:'ABSORPTION',5:'FLOAT',6:'STORAGE',7:'EQUALIZE',8:'PASSTHRU',9:'INVERTING',10:'ASSISTING',11:'POWER SUPPLY',245:'STARTING',246:'REP. ABSORB',247:'RECONDITION',248:'BATT SAFE',249:'ACTIVE',252:'EXT CONTROL'};
+const st=n=>STATES[n]??'--';
+const set=(id,t)=>{$(id).textContent=t};
+const age=a=>a<0?'':a+'s';
+const fresh=a=>a>=0&&a<30;
+function vic(k,a,w,sub){
+  set('a_'+k,age(a));
+  if(a<0){set('w_'+k,'--');set('s_'+k,'LISTENING...');return false}
+  if(a>=30){set('w_'+k,'--');set('s_'+k,'NO SIGNAL');return false}
+  set('w_'+k,Math.round(w)+' W');set('s_'+k,sub);return true
+}
+function chBox(k,on,lvl,mA,fl,v,link){
+  const b=$('b_'+k);
+  b.classList.toggle('flt',!!(fl&(2|32|128)));
+  if(!link){set('w_'+k,'--');set('s_'+k,'');b.classList.remove('hot');return 0}
+  const a=mA/1000,w=on?v*a:0;
+  set('w_'+k,Math.round(w)+' W');
+  let s=on?((fl&1)?lvl+'% - ':'ON - ')+a.toFixed(1)+' A':'OFF';
+  if(fl&128)s='LOCKOUT';else if(fl&32)s='DEAD SHORT';else if(fl&2)s='TRIPPED';else if(fl&64)s='RETEST';else if(fl&4)s='LOW BATT OFF';else if(fl&8)s+=' · CHECK FUSE';
+  set('s_'+k,s);b.classList.toggle('hot',w>0);return w
+}
+function show(line){
+  const f=line.split(',');
+  if(f[0]!=='MB2CH'||f.length<36)return;
+  const n=i=>Number(f[i]);
+  const link=n(2)===1,mv=n(3);
+  set('bv',link?'BATT '+(mv/1000).toFixed(2)+' V':'BATT --.- V');
+  const L=$('link');L.textContent=link?'LINK':'NO LINK';L.className=link?'ok':'bad';
+  const shA=n(16),shV=n(17)/100,shI=n(18)/10,soc=n(19)/10,ttg=n(20);
+  const v=fresh(shA)?shV:mv/1000;
+  const w1=chBox('ch1',n(5),n(6),n(7),n(8),v,link),w2=chBox('ch2',n(9),n(10),n(11),n(12),v,link);
+  vic('solar',n(21),n(22),st(n(24))+' - '+(n(23)/10).toFixed(1)+' A');
+  const oA=n(28),ow=oA<0?0:(n(27)/100)*(oA/10);
+  vic('alt',n(25),ow,oA<0?st(n(29))+' - IN '+(n(26)/100).toFixed(1)+' V':st(n(29))+' - '+(oA/10).toFixed(1)+' A');
+  const acIn=n(34),shore=acIn===0||acIn===1;
+  vic('shore',n(30),shore?Math.max(0,n(31)):0,shore?st(n(33)):'NOT PLUGGED IN');
+  const out=Math.max(0,n(32));
+  vic('inv',n(30),out,out>0.5?st(n(33)):(n(33)===0?'OFF':'NO LOAD'));
+  if(fresh(shA)){
+    set('sv',shV.toFixed(2)+' V');set('ss',Math.round(soc)+'%  '+(shI>0?'+':'')+shI.toFixed(1)+' A');
+    set('ttg',shI>0.3?'Charging':(ttg>=0?Math.floor(ttg/60)+' h '+String(ttg%60).padStart(2,'0')+' m to empty at this draw':''));
+    $('foot').innerHTML='BATTERY <span>'+(shI>0?'+':'')+Math.round(shV*shI)+' W</span> · LIGHTS <span>'+Math.round(w1+w2)+' W</spa
