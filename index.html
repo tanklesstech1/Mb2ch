@@ -103,4 +103,41 @@ function show(line){
   if(fresh(shA)){
     set('sv',shV.toFixed(2)+' V');set('ss',Math.round(soc)+'%  '+(shI>0?'+':'')+shI.toFixed(1)+' A');
     set('ttg',shI>0.3?'Charging':(ttg>=0?Math.floor(ttg/60)+' h '+String(ttg%60).padStart(2,'0')+' m to empty at this draw':''));
-    $('foot').innerHTML='BATTERY <span>'+(shI>0?'+':'')+Math.round(shV*shI)+' W</span> · LIGHTS <span>'+Math.round(w1+w2)+' W</spa
+        $('foot').innerHTML='BATTERY <span>'+(shI>0?'+':'')+Math.round(shV*shI)+' W</span> · LIGHTS <span>'+Math.round(w1+w2)+' W</span>';
+    $('sun').style.filter='saturate('+(0.4+soc/160)+')';
+  }else{
+    set('sv',link?(mv/1000).toFixed(2)+' V':'--.-- V');set('ss','BATTERY');set('ttg',shA<0?'Listening for the SmartShunt...':'SmartShunt: NO SIGNAL');
+    $('foot').innerHTML='LIGHTS <span>'+(link?Math.round(w1+w2)+' W':'--')+'</span>';
+  }
+  const t=x=>x<=-999||x===-32768?'--':(x/10).toFixed(1)+' °C';
+  const fan=n(15);
+  $('temps').innerHTML='Q1 <span>'+t(n(13))+'</span> · Q2 <span>'+t(n(14))+'</span> · FAN <span>'+(fan<0?'--':fan?'ON':'OFF')+'</span>';
+  const kb=n(35);$('note').textContent=kb>0?'KEY ERRORS '+kb:'Read-only: this page can\'t switch anything.';
+}
+let dev=null,chr=null,timer=null,busy=false;
+const dec=new TextDecoder();
+async function poll(){
+  if(busy||!chr)return;busy=true;
+  try{const v=await chr.readValue();show(dec.decode(v));set('stat','Connected · '+new Date().toLocaleTimeString())}
+  catch(e){set('stat','Read failed: '+e.message)}
+  busy=false
+}
+async function connect(){
+  if(!navigator.bluetooth){set('stat','Bluetooth is not available in this browser here. Open this page in Chrome on Android.');return}
+  try{
+    if(!dev){dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});dev.addEventListener('gattserverdisconnected',lost)}
+    set('stat','Connecting...');
+    const g=await dev.gatt.connect();
+    chr=await (await g.getPrimaryService(SVC)).getCharacteristic(CHR);
+    $('go').textContent='Disconnect';
+    clearInterval(timer);timer=setInterval(poll,1000);poll();
+  }catch(e){set('stat',e.name==='NotFoundError'?'No display picked':'Could not connect: '+e.message)}
+}
+function lost(){clearInterval(timer);chr=null;$('go').textContent='Connect';set('stat','Disconnected. Tap Connect to try again.')}
+$('go').addEventListener('click',()=>{if(chr&&dev?.gatt.connected){dev.gatt.disconnect()}else connect()});
+if(!navigator.bluetooth)set('stat','Bluetooth is not available here. Open in Chrome on Android.');
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
